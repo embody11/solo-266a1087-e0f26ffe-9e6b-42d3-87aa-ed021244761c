@@ -73,6 +73,41 @@ CREATE TABLE IF NOT EXISTS snapshots (
     total_grams            INTEGER NOT NULL,
     payload_json           TEXT NOT NULL
 );
+
+-- Paper ticket numbers claimed ("领用") by the data clerks.  A ticket
+-- number is the prefix plus six serial digits; ranges of one prefix may
+-- not overlap.  Reconciliation lists claimed numbers that are neither
+-- booked nor voided as outstanding ("待追单").
+CREATE TABLE IF NOT EXISTS ticket_ranges (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    prefix       TEXT NOT NULL,
+    start_serial INTEGER NOT NULL CHECK (start_serial BETWEEN 0 AND 999999),
+    end_serial   INTEGER NOT NULL CHECK (end_serial BETWEEN 0 AND 999999),
+    note         TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL,
+    CHECK (start_serial <= end_serial)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ticket_ranges_prefix
+    ON ticket_ranges (prefix, start_serial);
+
+-- One audit row per void registration.  A registration covers a contiguous
+-- run of serials under one prefix, so storing ranges keeps a large void
+-- (say 100 000 tickets) to a single row.  A serial may be voided only once
+-- and only while it is still outstanding.
+CREATE TABLE IF NOT EXISTS void_ranges (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    prefix       TEXT NOT NULL,
+    start_serial INTEGER NOT NULL CHECK (start_serial BETWEEN 0 AND 999999),
+    end_serial   INTEGER NOT NULL CHECK (end_serial BETWEEN 0 AND 999999),
+    reason       TEXT NOT NULL,
+    ticket_count INTEGER NOT NULL,
+    voided_at    TEXT NOT NULL,
+    CHECK (start_serial <= end_serial)
+);
+
+CREATE INDEX IF NOT EXISTS idx_void_ranges_prefix
+    ON void_ranges (prefix, start_serial);
 """
 
 

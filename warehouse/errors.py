@@ -27,6 +27,14 @@ class BatchRejected(ConflictError):
     code = "batch_rejected"
 
 
+class VoidRejected(ConflictError):
+    code = "void_rejected"
+
+
+class RangeOverlap(ConflictError):
+    code = "range_overlap"
+
+
 class NotFoundError(LedgerError):
     status_code = 404
     code = "not_found"

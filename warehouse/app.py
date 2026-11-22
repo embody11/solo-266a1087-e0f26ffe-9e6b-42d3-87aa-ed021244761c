@@ -19,7 +19,7 @@ from flask import (
     url_for,
 )
 
-from . import service
+from . import reconcile, service
 from .errors import LedgerError, NotFoundError, ValidationError
 from .storage import ensure_schema, resolve_db_path
 from .utils import InputError, display_time, format_kg, parse_month
@@ -185,6 +185,49 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.get("/api/state")
     def api_state():
         return jsonify(service.state_view(db_path))
+
+    # --------------------------------------------------------- reconciliation
+
+    @app.get("/tickets")
+    def tickets():
+        state = service.state_view(db_path)
+        if not state["initialized"]:
+            return render_template("setup.html", state=state)
+        ranges, view = reconcile.page_view(db_path, request.args.get("range"))
+        return render_template(
+            "tickets.html",
+            state=state,
+            ranges=ranges,
+            view=view,
+            result=request.args.get("result"),
+        )
+
+    @app.post("/tickets/ranges")
+    def add_ticket_range():
+        check_csrf()
+        reconcile.register_range(
+            db_path,
+            request.form.get("prefix"),
+            request.form.get("start_serial"),
+            request.form.get("end_serial"),
+            request.form.get("note") or "",
+        )
+        return redirect(url_for("tickets", result="range_added"))
+
+    @app.post("/tickets/void")
+    def void_tickets():
+        check_csrf()
+        # The prefix comes from the selected range, not from the form: the
+        # client must not be able to void a serial under a prefix it did not
+        # select on screen.
+        range_id = request.form.get("range")
+        prefix = reconcile.range_prefix(db_path, range_id)
+        start = request.form.get("start_serial")
+        end = request.form.get("end_serial")
+        reconcile.void_segment(
+            db_path, prefix, start, end, request.form.get("reason")
+        )
+        return redirect(url_for("tickets", range=range_id, result="voided"))
 
     @app.get("/healthz")
     def healthz():

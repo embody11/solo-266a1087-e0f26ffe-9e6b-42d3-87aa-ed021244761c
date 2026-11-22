@@ -30,6 +30,7 @@ import os
 import re
 import sqlite3
 
+from . import reconcile
 from .csvio import parse_upload
 from .errors import (
     AlreadyInitializedError,
@@ -249,6 +250,29 @@ def upload_batch(
                 seen[row["ticket_no"]] = row["line"]
         if duplicates:
             raise BatchRejected("批次内单号重复，整批退回", duplicates)
+
+        # A paper ticket number that has been voided must never come back
+        # into the ledger.  Checking inside the write transaction means a
+        # void registered concurrently either commits before us (and this
+        # batch is rejected) or after us (and its own check rejects it).
+        void_reasons = reconcile.voided_tickets(conn, list(seen))
+        if void_reasons:
+            conflicts = [
+                {
+                    "line": seen[ticket_no],
+                    "ticket_no": ticket_no,
+                    "message": (
+                        f"票号 {ticket_no} 已登记作废（原因：{reason}），"
+                        "不能入账，整批退回"
+                    ),
+                }
+                for ticket_no, reason in sorted(
+                    void_reasons.items(), key=lambda pair: seen[pair[0]]
+                )
+            ]
+            raise BatchRejected(
+                "原净重 CSV 含已作废票号，整批退回，未写入任何数据", conflicts
+            )
 
         existing = {}
         ticket_numbers = list(seen)

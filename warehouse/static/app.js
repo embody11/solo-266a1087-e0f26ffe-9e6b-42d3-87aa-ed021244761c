@@ -126,4 +126,28 @@
       form.submit();
     });
   });
+
+  // Clicking an outstanding interval fills the void form with its range.
+  var voidForm = document.querySelector(".void-form");
+  if (voidForm) {
+    function pad(serial) {
+      var text = String(serial);
+      while (text.length < 6) text = "0" + text;
+      return text;
+    }
+    document.querySelectorAll("[data-fill-start]").forEach(function (row) {
+      function fill() {
+        voidForm.start_serial.value = pad(row.getAttribute("data-fill-start"));
+        voidForm.end_serial.value = pad(row.getAttribute("data-fill-end"));
+        voidForm.reason.focus();
+      }
+      row.addEventListener("click", fill);
+      row.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          fill();
+        }
+      });
+    });
+  }
 })();

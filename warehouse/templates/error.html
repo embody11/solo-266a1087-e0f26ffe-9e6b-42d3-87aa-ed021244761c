@@ -13,7 +13,7 @@
       <tbody>
         {% for item in details %}
         <tr>
-          <td class="num">{{ item.line }}</td>
+          <td class="num">{{ item.line or "—" }}</td>
           <td>{{ item.ticket_no or "—" }}</td>
           <td>{{ item.message }}</td>
         </tr>

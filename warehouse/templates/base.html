@@ -22,6 +22,7 @@
       {% if state.sealed_months %}
       <span class="pill muted">已封 {{ state.sealed_months|length }} 个月</span>
       {% endif %}
+      <a class="pill link" href="{{ url_for('tickets') }}">纸票核销</a>
     </nav>
     {% endif %}
   </header>

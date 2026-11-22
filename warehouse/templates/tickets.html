@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}纸票核销 · 环卫入仓台账{% endblock %}
+{% block content %}
+<section class="hero slim">
+  <h1>纸票核销</h1>
+  <p class="lede">
+    登记已领用的号段，按连续区间查看每个票号是已入账、已作废还是待追单。
+    三类区间来自同一份账目，页面刷新即为一次一致的快照。
+  </p>
+</section>
+
+{% if result == "range_added" %}
+<p class="notice ok">号段已登记。</p>
+{% endif %}
+{% if result == "voided" %}
+<p class="notice ok">作废登记已生效，整段票号转为已作废。</p>
+{% endif %}
+
+<div class="grid reconcile">
+  <div class="panel tall">
+    {% if view %}
+    <div class="panel-head">
+      <div>
+        <h1 class="mono">{{ view.start_ticket }} – {{ view.end_ticket }}</h1>
+        <p class="sub">
+          {{ view.ticket_count }} 个票号 · 前缀 <b class="mono">{{ view.prefix or "（空）" }}</b>
+          {% if view.note %}· {{ view.note }}{% endif %}
+        </p>
+      </div>
+      <div class="panel-actions">
+        <div class="counts">
+          <span class="count booked">已入账 <b>{{ view.summary.booked }}</b></span>
+          <span class="count voided">已作废 <b>{{ view.summary.voided }}</b></span>
+          <span class="count outstanding">待追单 <b>{{ view.summary.outstanding }}</b></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="ledger">
+        <thead>
+          <tr>
+            <th scope="col">状态</th>
+            <th scope="col">起止票号</th>
+            <th scope="col" class="num">票数</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for interval in view.intervals %}
+          <tr class="row-{{ interval.label }}"{% if interval.label == "outstanding" %} data-fill-start="{{ interval.start_serial }}" data-fill-end="{{ interval.end_serial }}" title="点击填入作废表单" tabindex="0"{% endif %}>
+            <td><span class="tag {{ interval.label }}">{{ interval.label_text }}</span></td>
+            <td class="mono">{{ interval.start_ticket }}{% if interval.end_serial != interval.start_serial %} – {{ interval.end_ticket }}{% endif %}</td>
+            <td class="num">{{ interval.ticket_count }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if not view.intervals %}
+    <p class="empty">这个号段没有票号。</p>
+    {% endif %}
+
+    <h2 class="spaced">作废登记</h2>
+    <p class="empty small">
+      只接受待追单的票号。所选区段一旦碰到已入账或已作废的票号，整段退回。
+    </p>
+    <form method="post" action="{{ url_for('void_tickets') }}" class="inline-form void-form">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="range" value="{{ view.id }}">
+      <input type="hidden" name="prefix" value="{{ view.prefix }}">
+      <label class="field">
+        <span>起始流水号</span>
+        <input type="text" name="start_serial" inputmode="numeric" pattern="[0-9]{1,6}" placeholder="000123" required>
+      </label>
+      <label class="field">
+        <span>结束流水号</span>
+        <input type="text" name="end_serial" inputmode="numeric" pattern="[0-9]{1,6}" placeholder="000130" required>
+      </label>
+      <label class="field grow">
+        <span>作废原因</span>
+        <input type="text" name="reason" maxlength="500" placeholder="如：票据污损、重复领用" required>
+      </label>
+      <button class="btn primary" type="submit">整段作废</button>
+    </form>
+
+    {% if view.voids %}
+    <h2 class="spaced">本号段的作废记录</h2>
+    <ul class="void-list">
+      {% for item in view.voids %}
+      <li>
+        <span class="mono">{{ item.start_ticket }}{% if item.end_ticket != item.start_ticket %} – {{ item.end_ticket }}{% endif %}</span>
+        <span>{{ item.ticket_count }} 张</span>
+        <span class="muted">{{ item.reason }}</span>
+        <span class="muted">{{ item.voided_at|time }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% else %}
+    <p class="empty">还没有登记任何号段。先在右侧登记已领用的号段。</p>
+    {% endif %}
+  </div>
+
+  <aside class="panel">
+    <h2>登记已领用号段</h2>
+    <form method="post" action="{{ url_for('add_ticket_range') }}" class="stack-form">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label class="field">
+        <span>票号前缀</span>
+        <input type="text" name="prefix" maxlength="64" placeholder="如 WB-2026-">
+        <small>票号 = 前缀 + 六位流水号。同一前缀的号段不能重叠。</small>
+      </label>
+      <div class="two-up">
+        <label class="field">
+          <span>起始流水号</span>
+          <input type="text" name="start_serial" inputmode="numeric" pattern="[0-9]{1,6}" placeholder="000001" required>
+        </label>
+        <label class="field">
+          <span>结束流水号</span>
+          <input type="text" name="end_serial" inputmode="numeric" pattern="[0-9]{1,6}" placeholder="001000" required>
+        </label>
+      </div>
+      <label class="field">
+        <span>备注（可选）</span>
+        <input type="text" name="note" maxlength="200" placeholder="如：10 月领用本">
+      </label>
+      <button class="btn primary" type="submit">登记号段</button>
+    </form>
+
+    <h2 class="spaced">已登记号段</h2>
+    {% if ranges %}
+    <ul class="month-list ranges">
+      {% for item in ranges %}
+      <li class="{{ 'selected' if view and item.id == view.id else '' }}">
+        <a href="{{ url_for('tickets', range=item.id) }}" class="mono">
+          {{ item.start_ticket }} – {{ item.end_ticket }}
+        </a>
+        <span class="counts compact">
+          <span class="count booked">{{ item.summary.booked }}</span>
+          <span class="count voided">{{ item.summary.voided }}</span>
+          <span class="count outstanding">{{ item.summary.outstanding }}</span>
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="legend small muted">
+      <span class="count booked">入账</span>
+      <span class="count voided">作废</span>
+      <span class="count outstanding">待追单</span>
+    </p>
+    {% else %}
+    <p class="empty small">还没有登记号段。</p>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+{% endblock %}

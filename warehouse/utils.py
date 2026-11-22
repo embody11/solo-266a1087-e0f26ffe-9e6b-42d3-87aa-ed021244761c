@@ -8,6 +8,12 @@ from decimal import Decimal, InvalidOperation
 
 MONTH_RE = re.compile(r"^(\d{4})[-/.年](\d{1,2})月?$")
 COMPACT_MONTH_RE = re.compile(r"^(\d{4})(\d{2})$")
+# A paper ticket number is a prefix followed by exactly six serial digits.
+# The prefix is everything before the final six digits, so prefixes that
+# themselves end in digits ("WB2026-") still parse unambiguously.
+TICKET_NUMBER_RE = re.compile(r"^(.*?)(\d{6})$", re.DOTALL)
+SERIAL_RE = re.compile(r"^\d{1,6}$")
+MAX_SERIAL = 999_999
 
 
 class InputError(ValueError):
@@ -99,8 +105,41 @@ def parse_revision(value: object) -> int:
     return revision
 
 
-def now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+def parse_ticket_number(value: object) -> tuple[str, int]:
+    """Split a paper ticket number into ``(prefix, serial)``.
+
+    A ticket number is a prefix plus exactly six serial digits, e.g.
+    ``WB-2026-`` and ``000123``.  The prefix may itself contain digits
+    or be empty; the last six characters must be the serial.
+    """
+
+    raw = str(value or "").strip()
+    match = TICKET_NUMBER_RE.match(raw)
+    if not match:
+        raise InputError(
+            f"票号格式无效：{raw or '（空）'}，应为前缀加六位流水号（如 WB-000123）"
+        )
+    prefix, serial = match.group(1), int(match.group(2))
+    if not prefix and len(raw) != 6:
+        raise InputError(f"票号格式无效：{raw}，应为前缀加六位流水号")
+    return prefix, serial
+
+
+def format_ticket_number(prefix: str, serial: int) -> str:
+    return f"{prefix}{serial:06d}"
+
+
+def parse_serial(value: object) -> int:
+    raw = str(value or "").strip()
+    if not SERIAL_RE.fullmatch(raw):
+        raise InputError(f"流水号必须是 1 到 6 位数字：{raw or '（空）'}")
+    serial = int(raw)
+    if not 0 <= serial <= MAX_SERIAL:
+        raise InputError(f"流水号超出范围：{raw}")
+    return serial
+
+
+def now_iso() -> str:    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
 def display_time(value: str | None) -> str:
